@@ -18,6 +18,7 @@ EDN="$(node -p "require('$W/src/package.json').crowsnestEdition")"
 D="$W/CrowsNest-$NAME-$VER-linux-x64"; mkdir -p "$D"
 patch -d "$W/src" -p0 < "$REPO/patches/detection.cjs.patch"
 patch -d "$W/src" -p0 < "$REPO/patches/telemetry-setup.cjs.patch"
+patch -d "$W/src" -p0 < "$REPO/patches/telemetry-auth.cjs.patch"
 cp "$REPO/patches/linux-shim.cjs" "$W/src/src/linux-shim.cjs"
 rm -rf "$W/src/src/native"; mkdir "$W/src/src/native"   # Windows .exe helpers are not used on Linux
 for f in "$W"/src/src/*.cjs; do node --check "$f"; done

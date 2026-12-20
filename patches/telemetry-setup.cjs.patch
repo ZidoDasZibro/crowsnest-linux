@@ -1,6 +1,26 @@
 --- src/telemetry-setup.cjs
 +++ src/telemetry-setup.cjs
-@@ -30,11 +30,14 @@
+@@ -4,6 +4,19 @@
+ const exec=promisify(execFile);
+ const KEY='server.game.telemetry.enabled',ENV='GRPC_CLIENT_SERVER_ENABLED';
+ const RESTART='A full restart is required: close Star Citizen, then fully exit RSI Launcher, including its icon in the Windows system tray (beside the clock; check the ^ arrow). Reopen RSI Launcher from the Windows Start menu, launch the selected game channel and load into the game. CrowsNest will retry automatically. Do not enable telemetry again while the game starts.';
++/* LINUX-PATCH: Star Citizen under Wine may expose USER/Client/... as user/client/... on case-sensitive filesystems. */
++async function resolveCaseInsensitive(root,...segments){
++ let current=root;
++ for(const segment of segments){
++  const direct=path.join(current,segment);
++  if(process.platform!=='linux'){current=direct;continue;}
++  try{await fs.lstat(direct);current=direct;continue;}catch{}
++  let names;try{names=await fs.readdir(current);}catch{current=direct;continue;}
++  const wanted=segment.toLowerCase(),hit=names.filter(n=>n.toLowerCase()===wanted).sort()[0];
++  current=path.join(current,hit??segment);
++ }
++ return current;
++}
+ async function buildVersion(install){
+  try{const file=path.join(install.path,'build_manifest.id');if((await fs.stat(file)).size>65536)return null;const m=JSON.parse(await fs.readFile(file,'utf8'));const v=m.Data?.Version;return typeof v==='string'&&/^\d+\.\d+(?:\.\d+){0,2}$/.test(v)?v:null;}catch{return null;}
+ }
+@@ -30,11 +43,14 @@
  async function readCfg(file){
   try{const stat=await fs.lstat(file);if(!stat.isFile()||stat.isSymbolicLink()||stat.size>1024*1024)throw new Error('user.cfg must be a regular text file under 1 MB. No settings were changed.');return {bytes:await fs.readFile(file),mode:stat.mode};}catch(e){if(e.code==='ENOENT')return null;throw e;}
  }
@@ -15,3 +35,34 @@
   await exec('setx.exe',[ENV,'true'],{windowsHide:true,timeout:10000,maxBuffer:4096});
  }
  async function checkTelemetry(install,deps={}){
+@@ -42,13 +58,13 @@
+  if(![4,5].includes(major))return {enabled:null,supported:false,message:'Game version could not be checked.'};
+  try{
+   if(major===4){const value=await (deps.readEnvironment||readEnvironment)();return {enabled:String(value.user??value.machine).toLowerCase()==='true',supported:true};}
+-  const profile=await readCfg(path.join(install.path,'USER','Client','0','Profiles','default','attributes.xml'));
++  const profile=await readCfg(await resolveCaseInsensitive(install.path,'USER','Client','0','Profiles','default','attributes.xml'));
+   if(profile){
+    const attrs=decodeCfg(profile.bytes).text.match(/<Attr\s[^>]*>/g)||[];
+    const setting=attrs.find(tag=>/\sname\s*=\s*"GameTelemetryEnabled"/.test(tag));
+    if(setting&&/\svalue\s*=\s*"(1|true)"/i.test(setting))return {enabled:true,supported:true};
+   }
+-  const file=await readCfg(path.join(install.path,'user.cfg'));if(!file)return {enabled:false,supported:true};
++  const file=await readCfg(await resolveCaseInsensitive(install.path,'user.cfg'));if(!file)return {enabled:false,supported:true};
+   // Uses the same conservative parser as the writer, without changing any bytes.
+   return {enabled:editCfg(file.bytes).equals(file.bytes),supported:true};
+  }catch{return {enabled:null,supported:true,message:'Telemetry setting could not be checked.'};}
+@@ -66,7 +82,7 @@
+   return {enabled:true,supported:true,version,method:'environment',changed,backup,target:'Windows user variable '+ENV,message:changed?'Telemetry enabled for your Windows account.':'Telemetry is already enabled in Windows.',restart:RESTART};
+  }
+  if(major!==5)throw new Error('Automatic setup has not been validated for game version '+version+'. No settings were changed.');
+- const file=path.join(install.path,'user.cfg'),prior=await readCfg(file),bytes=prior?.bytes||Buffer.alloc(0),next=editCfg(bytes);
++ const file=await resolveCaseInsensitive(install.path,'user.cfg'),prior=await readCfg(file),bytes=prior?.bytes||Buffer.alloc(0),next=editCfg(bytes);
+  let backup=null,changed=false;
+  if(!next.equals(bytes)){
+   if(prior){backup=file+'.crowsnest-'+stamp+'.bak';await fs.writeFile(backup,bytes,{flag:'wx',mode:prior.mode});}
+@@ -81,4 +97,4 @@
+  if(verified.enabled!==true)throw new Error('Telemetry could not be confirmed in user.cfg after saving. Close the game and launcher, check folder permissions, then choose Check telemetry settings.');
+  return {...verified,version,method:'config',changed,backup,target:file,message:changed?'Telemetry enabled in '+install.channel+' user.cfg.':'Telemetry is already enabled in '+install.channel+' user.cfg.',restart:RESTART};
+ }
+-module.exports={buildVersion,decodeCfg,readCfg,editCfg,enableTelemetry,checkTelemetry,readEnvironment};
++module.exports={resolveCaseInsensitive,buildVersion,decodeCfg,readCfg,editCfg,enableTelemetry,checkTelemetry,readEnvironment};

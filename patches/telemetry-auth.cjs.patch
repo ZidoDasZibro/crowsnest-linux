@@ -1,0 +1,112 @@
+--- src/telemetry-auth.cjs
++++ src/telemetry-auth.cjs
+@@ -1,8 +1,9 @@
+ 'use strict';
+ const path=require('node:path');
++const fsp=require('node:fs/promises');
+ const {promisify}=require('node:util');
+ const execFile=promisify(require('node:child_process').execFile);
+-const {buildVersion,decodeCfg,readCfg}=require('./telemetry-setup.cjs');
++const {buildVersion,decodeCfg,readCfg,resolveCaseInsensitive}=require('./telemetry-setup.cjs');
+ 
+ function profileSetting(xml){
+  // Match only the saved game telemetry option, never account or login data.
+@@ -13,11 +14,11 @@
+  }
+ }
+ async function savedSetting(root){
+- const profile=path.join(root,'USER','Client','0','Profiles','default','attributes.xml');
++ const profile=await resolveCaseInsensitive(root,'USER','Client','0','Profiles','default','attributes.xml');
+  const entry=await readCfg(profile);
+  const value=entry&&profileSetting(decodeCfg(entry.bytes).text);
+  if(value)return value;
+- const cfg=await readCfg(path.join(root,'user.cfg'));
++ const cfg=await readCfg(await resolveCaseInsensitive(root,'user.cfg'));
+  if(!cfg)return null;
+  const matches=decodeCfg(cfg.bytes).text.matchAll(/^[ \t]*server\.game\.telemetry\.passphrase[ \t]*=[ \t]*(?:"([^"\r\n]+)"|'([^'\r\n]+)'|([^\s;#]+))/gim);
+  let fallback=null;
+@@ -27,16 +28,80 @@
+ 
+ // Confirm the server side of this particular loopback connection belongs to
+ // the game selected by checkGame. No secret is sent to the process helper.
+-async function gameOwnsConnection(pid,clientPort){
+- if(process.platform!=='win32'||!Number.isInteger(pid)||pid<=0||
+-    !Number.isInteger(clientPort)||clientPort<1||clientPort>65535)return false;
++async function windowsOwnsConnection(pid,clientPort){
+  const ps=path.join(process.env.SystemRoot,'System32','WindowsPowerShell','v1.0','powershell.exe');
+  const command='(Get-NetTCPConnection -State Established -LocalAddress 127.0.0.1 -LocalPort 2942 -RemoteAddress 127.0.0.1 -RemotePort '+clientPort+' -ErrorAction Stop).OwningProcess';
+  const {stdout}=await execFile(ps,['-NoProfile','-NonInteractive','-Command',command],{windowsHide:true,timeout:8000,maxBuffer:4096});
+  return stdout.trim()===String(pid);
+ }
++
++/* LINUX-PATCH: pure /proc ownership check (no ss/lsof). Under Wine/Proton the
++   accepted socket is held by wineserver (same user, same prefix), not by
++   StarCitizen.exe itself, so wineserver is accepted as the owner. */
++const LOOPBACK_HEX=new Set(['0100007F','0000000000000000FFFF00000100007F','00000000000000000000000001000000']);
++async function connectionInodes(file,clientPort){
++ let text;try{text=await fsp.readFile(file,'utf8');}catch{return [];}
++ const found=[];
++ for(const line of text.split('\n').slice(1)){
++  const f=line.trim().split(/\s+/);
++  if(f.length<10||f[3]!=='01')continue; // ESTABLISHED only
++  const [la,lp]=f[1].split(':'),[ra,rp]=f[2].split(':');
++  if(parseInt(lp,16)!==2942||parseInt(rp,16)!==clientPort||!LOOPBACK_HEX.has(la)||!LOOPBACK_HEX.has(ra))continue;
++  if(f[9]&&f[9]!=='0')found.push(f[9]);
++ }
++ return found;
++}
++async function procUid(pid){
++ try{const m=(await fsp.readFile('/proc/'+pid+'/status','utf8')).match(/^Uid:\s+(\d+)\s+(\d+)/m);return m?[Number(m[1]),Number(m[2])]:null;}catch{return null;}
++}
++async function isWineserver(pid){
++ try{if((await fsp.readFile('/proc/'+pid+'/comm','utf8')).trim()==='wineserver')return true;}catch{}
++ try{return path.basename((await fsp.readFile('/proc/'+pid+'/cmdline','utf8')).split('\0')[0])==='wineserver';}catch{return false;}
++}
++async function isGameProcess(pid){
++ try{return /(^|[\/])StarCitizen\.exe$/i.test((await fsp.readFile('/proc/'+pid+'/cmdline','utf8')).split('\0')[0]);}catch{return false;}
++}
++async function winePrefix(pid){
++ try{return (await fsp.readFile('/proc/'+pid+'/environ','utf8')).split('\0').find(v=>v.startsWith('WINEPREFIX='))?.slice(11)||null;}catch{return null;}
++}
++async function sameNetNamespace(a,b){
++ try{return (await fsp.readlink('/proc/'+a+'/ns/net'))===(await fsp.readlink('/proc/'+b+'/ns/net'));}catch{return true;}
++}
++async function linuxOwnsConnection(pid,clientPort){
++ if(typeof process.getuid!=='function')return false;
++ const me=process.getuid();
++ const inodes=new Set([...await connectionInodes('/proc/net/tcp',clientPort),...await connectionInodes('/proc/net/tcp6',clientPort)]);
++ if(!inodes.size)return false;
++ const gameUid=await procUid(pid);
++ if(!gameUid||gameUid[0]!==me||gameUid[1]!==me)return false;
++ let entries;try{entries=await fsp.readdir('/proc');}catch{return false;}
++ for(const entry of entries){
++  if(!/^\d+$/.test(entry))continue;
++  const owner=Number(entry);
++  let fds;try{fds=await fsp.readdir('/proc/'+owner+'/fd');}catch{continue;}
++  let holds=false;
++  for(const fd of fds){
++   try{const m=(await fsp.readlink('/proc/'+owner+'/fd/'+fd)).match(/^socket:\[(\d+)\]$/);if(m&&inodes.has(m[1])){holds=true;break;}}catch{}
++  }
++  if(!holds)continue;
++  const uid=await procUid(owner);
++  if(!uid||uid[0]!==me||uid[1]!==me)continue;
++  if(owner===pid)return true;
++  if(!await isWineserver(owner)||!await isGameProcess(pid)||!await sameNetNamespace(owner,pid))continue;
++  const a=await winePrefix(owner),b=await winePrefix(pid);
++  if(a&&b&&a!==b)continue;
++  return true;
++ }
++ return false;
++}
++async function gameOwnsConnection(pid,clientPort){
++ if(!Number.isInteger(pid)||pid<=0||!Number.isInteger(clientPort)||clientPort<1||clientPort>65535)return false;
++ if(process.platform==='win32')return windowsOwnsConnection(pid,clientPort);
++ if(process.platform==='linux')return linuxOwnsConnection(pid,clientPort);
++ return false;
++}
+ async function gameAuthorization(game,socket,verify=gameOwnsConnection,manual=null){
+- if(!game.allowed||!game.path||socket.remoteAddress!=='127.0.0.1'||socket.remotePort!==2942)return null;
++ if(!game.allowed||!game.path||!['127.0.0.1','::ffff:127.0.0.1'].includes(socket.remoteAddress)||socket.remotePort!==2942)return null;
+  if(!(await buildVersion({path:game.path}))?.startsWith('5.'))return null;
+  if(!await verify(game.pid,socket.localPort))throw Error('Game endpoint not verified');
+  const value=manual??await savedSetting(game.path);
