@@ -1,0 +1,20 @@
+--- src/detection.cjs
++++ src/detection.cjs
+@@ -18,7 +18,9 @@
+   if (expectedChannel && channel !== expectedChannel) throw new Error(`This is ${channel}. Select the ${expectedChannel} folder instead.`);
+   return { channel, path: folder, logExists: await exists(path.join(folder, 'Game.log')) };
+ }
++/* LINUX-PATCH */ const linux = require('./linux-shim.cjs');
+ async function runningGames() {
++  if (process.platform === 'linux') return linux.linuxRunningGames();
+   if (process.platform !== 'win32') return { games: [], error: 'Process detection requires Windows' };
+   try {
+     const options={windowsHide:true,timeout:10000,maxBuffer:64000};
+@@ -35,6 +37,7 @@
+   const candidates = new Map();
+   function add(p, source) { if (p && typeof p === 'string' && (!candidates.has(normalize(p)) || source === 'Running game')) candidates.set(normalize(p), { path: p, source }); }
+   for (const p of Object.values(saved)) add(p, 'Remembered');
++  if (process.platform === 'linux') for (const p of linux.linuxCandidates()) add(p, 'Wine prefix');
+   for (const game of running.games) add(game.path, 'Running game');
+   // Targeted directories only; never recursively scan a user's drive.
+   const drives = roots || 'CDEFGHPUVX'.split('').map(d => `${d}:\\`);

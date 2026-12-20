@@ -1,0 +1,17 @@
+--- src/telemetry-setup.cjs
++++ src/telemetry-setup.cjs
+@@ -30,11 +30,14 @@
+ async function readCfg(file){
+  try{const stat=await fs.lstat(file);if(!stat.isFile()||stat.isSymbolicLink()||stat.size>1024*1024)throw new Error('user.cfg must be a regular text file under 1 MB. No settings were changed.');return {bytes:await fs.readFile(file),mode:stat.mode};}catch(e){if(e.code==='ENOENT')return null;throw e;}
+ }
++ /* LINUX-PATCH */
+ async function readEnvironment(){
++ if(process.platform==='linux')return {user:process.env.GRPC_CLIENT_SERVER_ENABLED??null,machine:null};
+  if(process.platform!=='win32')throw new Error('Automatic environment setup requires Windows.');
+  const {stdout}=await exec('powershell.exe',['-NoProfile','-NonInteractive','-Command',"@{user=[Environment]::GetEnvironmentVariable('GRPC_CLIENT_SERVER_ENABLED','User');machine=[Environment]::GetEnvironmentVariable('GRPC_CLIENT_SERVER_ENABLED','Machine')} | ConvertTo-Json -Compress"],{windowsHide:true,timeout:10000,maxBuffer:4096});return JSON.parse(stdout);
+ }
+ async function writeEnvironment(){
++ if(process.platform==='linux')throw new Error('On Linux add: export GRPC_CLIENT_SERVER_ENABLED=true to your Star Citizen launch script, then restart the game.');
+  await exec('setx.exe',[ENV,'true'],{windowsHide:true,timeout:10000,maxBuffer:4096});
+ }
+ async function checkTelemetry(install,deps={}){

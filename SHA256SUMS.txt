@@ -1,0 +1,2 @@
+9e042d25f5fd5f976c53eb371295e7c99d11445f3730ea852b149049c0a742c2  CrowsNest-Crew-0.5.21-linux-x64.tar.gz
+af27577182f00fc057820f78fe8bd131ee09ecaf5ec18b28011aa1c245d398e7  CrowsNest-OpLead-0.5.21-linux-x64.tar.gz

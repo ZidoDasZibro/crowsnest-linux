@@ -1,0 +1,5 @@
+*.tar.gz
+*.zip
+out/
+electron/
+node_modules/
