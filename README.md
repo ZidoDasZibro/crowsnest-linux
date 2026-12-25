@@ -6,16 +6,16 @@ Unofficial Linux packaging of the **CrowsNest Companion** (Star Citizen telemetr
 
 | Edition | For | Download |
 |---|---|---|
-| **Crew** | Org members who join operations | [`CrowsNest-Crew-0.5.21-linux-x64.tar.gz`](https://github.com/ZidoDasZibro/crowsnest-linux/releases/download/v0.5.21/CrowsNest-Crew-0.5.21-linux-x64.tar.gz) |
-| **OpLead** | Approved Discord OpLeads who create and manage operations | [`CrowsNest-OpLead-0.5.21-linux-x64.tar.gz`](https://github.com/ZidoDasZibro/crowsnest-linux/releases/download/v0.5.21/CrowsNest-OpLead-0.5.21-linux-x64.tar.gz) |
+| **Crew** | Org members who join operations | [`CrowsNest-Crew-0.6.0-linux-x64.tar.gz`](https://github.com/ZidoDasZibro/crowsnest-linux/releases/download/v0.6.0/CrowsNest-Crew-0.6.0-linux-x64.tar.gz) |
+| **OpLead** | Approved Discord OpLeads who create and manage operations | [`CrowsNest-OpLead-0.6.0-linux-x64.tar.gz`](https://github.com/ZidoDasZibro/crowsnest-linux/releases/download/v0.6.0/CrowsNest-OpLead-0.6.0-linux-x64.tar.gz) |
 
 Latest release: <https://github.com/ZidoDasZibro/crowsnest-linux/releases/latest>
 
-SHA-256 (v0.5.21, also in `SHA256SUMS.txt`):
+SHA-256 (v0.6.0, also in `SHA256SUMS.txt`):
 
 ```
-93da6fdad28d3d2fe79966d371e5c20f493506433724b1e5006fcda78e200ff0  CrowsNest-Crew-0.5.21-linux-x64.tar.gz
-1bc65a1dbd45bfefb6f051294351e6ffbf30e1a617cef924aa31f8fa2c8a83ad  CrowsNest-OpLead-0.5.21-linux-x64.tar.gz
+99006308953396dbe6e5f74d800044612145ad554d7817530aaf9ab7a3f8167f  CrowsNest-Crew-0.6.0-linux-x64.tar.gz
+fb00fa86be04124d5417c067f13930af77e0b6021027f0c76d4abce9d89244e2  CrowsNest-OpLead-0.6.0-linux-x64.tar.gz
 ```
 
 ## Install and run
@@ -24,8 +24,8 @@ SHA-256 (v0.5.21, also in `SHA256SUMS.txt`):
 # download the tarball and SHA256SUMS.txt from the release page, then:
 sha256sum -c --ignore-missing SHA256SUMS.txt
 
-tar -xzf CrowsNest-Crew-0.5.21-linux-x64.tar.gz        # or the OpLead tarball
-cd CrowsNest-Crew-0.5.21-linux-x64
+tar -xzf CrowsNest-Crew-0.6.0-linux-x64.tar.gz        # or the OpLead tarball
+cd CrowsNest-Crew-0.6.0-linux-x64
 ./crowsnest-crew.sh                                     # OpLead: ./crowsnest-oplead.sh
 ```
 
@@ -82,6 +82,7 @@ Override with `CROWSNEST_DATA_DIR=/some/path`. Never share that folder: it holds
 - `patches/linux-shim.cjs`: game detection on Linux (see list above).
 - `patches/detection.cjs.patch` and `patches/telemetry-setup.cjs.patch`: hook the shim in and skip Windows-registry/PowerShell steps on Linux.
 - `patches/telemetry-auth.cjs.patch` (fixes Star Citizen 5.0 telemetry authentication on Linux): the Windows-only PowerShell check that the local telemetry connection belongs to the game is replaced by a pure /proc check (no ss or lsof needed). Under Wine/Proton the connection is held by wineserver, which is accepted when it runs as your user in the game's network namespace and Wine prefix. IPv4-mapped loopback addresses are accepted, and USER/Client/0/Profiles/default/attributes.xml and user.cfg are found regardless of letter case on case-sensitive filesystems (also used by patches/telemetry-setup.cjs.patch).
+- `patches/telemetry-port.cjs.patch` (added in 0.6.0): replaces the Windows-only PowerShell listener check for **Match port** with a pure `/proc` loopback listener + process start-time check (accepting `wineserver` in the game's network namespace and Wine prefix), and resolves `user.cfg` and `Game.log` case-insensitively.
 - Removed: the Windows `.exe` helpers (`process-query.exe`, `app-update.exe`).
 - Added: `crowsnest-crew.sh` / `crowsnest-oplead.sh` launchers and a bundled Electron 45.5.0 runtime ([license](https://github.com/electron/electron/blob/main/LICENSE)).
 

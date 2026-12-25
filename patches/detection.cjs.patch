@@ -10,11 +10,11 @@
    if (process.platform !== 'win32') return { games: [], error: 'Process detection requires Windows' };
    try {
      const options={windowsHide:true,timeout:10000,maxBuffer:64000};
-@@ -35,6 +37,7 @@
+@@ -48,6 +50,7 @@
    const candidates = new Map();
    function add(p, source) { if (p && typeof p === 'string' && (!candidates.has(normalize(p)) || source === 'Running game')) candidates.set(normalize(p), { path: p, source }); }
    for (const p of Object.values(saved)) add(p, 'Remembered');
 +  if (process.platform === 'linux') for (const p of linux.linuxCandidates()) add(p, 'Wine prefix');
    for (const game of running.games) add(game.path, 'Running game');
-   // Targeted directories only; never recursively scan a user's drive.
-   const drives = roots || 'CDEFGHPUVX'.split('').map(d => `${d}:\\`);
+   for (const star of standardGameFolders(roots)) {
+     for (const channel of channels) add(path.join(star, channel), 'Detected folder');

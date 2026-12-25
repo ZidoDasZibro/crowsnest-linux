@@ -8,33 +8,35 @@
  const execFile=promisify(require('node:child_process').execFile);
 -const {buildVersion,decodeCfg,readCfg}=require('./telemetry-setup.cjs');
 +const {buildVersion,decodeCfg,readCfg,resolveCaseInsensitive}=require('./telemetry-setup.cjs');
+ const {DEFAULT_PORT,validPort}=require('./telemetry-port.cjs');
+ const {validPassphrase}=require('./game-passphrases.cjs');
  
- function profileSetting(xml){
-  // Match only the saved game telemetry option, never account or login data.
-@@ -13,11 +14,11 @@
-  }
- }
- async function savedSetting(root){
-- const profile=path.join(root,'USER','Client','0','Profiles','default','attributes.xml');
-+ const profile=await resolveCaseInsensitive(root,'USER','Client','0','Profiles','default','attributes.xml');
-  const entry=await readCfg(profile);
-  const value=entry&&profileSetting(decodeCfg(entry.bytes).text);
-  if(value)return value;
-- const cfg=await readCfg(path.join(root,'user.cfg'));
-+ const cfg=await readCfg(await resolveCaseInsensitive(root,'user.cfg'));
-  if(!cfg)return null;
-  const matches=decodeCfg(cfg.bytes).text.matchAll(/^[ \t]*server\.game\.telemetry\.passphrase[ \t]*=[ \t]*(?:"([^"\r\n]+)"|'([^'\r\n]+)'|([^\s;#]+))/gim);
-  let fallback=null;
-@@ -27,16 +28,80 @@
+@@ -17,13 +18,13 @@
+ async function savedSettings(root){
+  const values=[];
+  try{
+-  const profile=path.join(root,'USER','Client','0','Profiles','default','attributes.xml');
++  const profile=await resolveCaseInsensitive(root,'USER','Client','0','Profiles','default','attributes.xml');
+   const entry=await readCfg(profile);
+   const value=entry&&profileSetting(decodeCfg(entry.bytes).text);
+   if(validPassphrase(value))values.push(value);
+  }catch{} // An unreadable game profile can still have a usable user.cfg.
+  try{
+-  const cfg=await readCfg(path.join(root,'user.cfg'));
++  const cfg=await readCfg(await resolveCaseInsensitive(root,'user.cfg'));
+   if(!cfg)return values;
+   const matches=decodeCfg(cfg.bytes).text.matchAll(/^[ \t]*server\.game\.telemetry\.passphrase[ \t]*=[ \t]*(?:"([^"\r\n]*)"|'([^'\r\n]*)'|([^\s;#]+))/gim);
+   let fallback=null;
+@@ -39,19 +40,83 @@
  
  // Confirm the server side of this particular loopback connection belongs to
  // the game selected by checkGame. No secret is sent to the process helper.
--async function gameOwnsConnection(pid,clientPort){
+-async function gameOwnsConnection(pid,clientPort,serverPort){
 - if(process.platform!=='win32'||!Number.isInteger(pid)||pid<=0||
--    !Number.isInteger(clientPort)||clientPort<1||clientPort>65535)return false;
-+async function windowsOwnsConnection(pid,clientPort){
+-    !validPort(serverPort)||!Number.isInteger(clientPort)||clientPort<1||clientPort>65535)return false;
++async function windowsOwnsConnection(pid,clientPort,serverPort){
   const ps=path.join(process.env.SystemRoot,'System32','WindowsPowerShell','v1.0','powershell.exe');
-  const command='(Get-NetTCPConnection -State Established -LocalAddress 127.0.0.1 -LocalPort 2942 -RemoteAddress 127.0.0.1 -RemotePort '+clientPort+' -ErrorAction Stop).OwningProcess';
+  const command='(Get-NetTCPConnection -State Established -LocalAddress 127.0.0.1 -LocalPort '+serverPort+' -RemoteAddress 127.0.0.1 -RemotePort '+clientPort+' -ErrorAction Stop).OwningProcess';
   const {stdout}=await execFile(ps,['-NoProfile','-NonInteractive','-Command',command],{windowsHide:true,timeout:8000,maxBuffer:4096});
   return stdout.trim()===String(pid);
  }
@@ -43,14 +45,14 @@
 +   accepted socket is held by wineserver (same user, same prefix), not by
 +   StarCitizen.exe itself, so wineserver is accepted as the owner. */
 +const LOOPBACK_HEX=new Set(['0100007F','0000000000000000FFFF00000100007F','00000000000000000000000001000000']);
-+async function connectionInodes(file,clientPort){
++async function connectionInodes(file,clientPort,serverPort){
 + let text;try{text=await fsp.readFile(file,'utf8');}catch{return [];}
 + const found=[];
 + for(const line of text.split('\n').slice(1)){
 +  const f=line.trim().split(/\s+/);
 +  if(f.length<10||f[3]!=='01')continue; // ESTABLISHED only
 +  const [la,lp]=f[1].split(':'),[ra,rp]=f[2].split(':');
-+  if(parseInt(lp,16)!==2942||parseInt(rp,16)!==clientPort||!LOOPBACK_HEX.has(la)||!LOOPBACK_HEX.has(ra))continue;
++  if(parseInt(lp,16)!==serverPort||parseInt(rp,16)!==clientPort||!LOOPBACK_HEX.has(la)||!LOOPBACK_HEX.has(ra))continue;
 +  if(f[9]&&f[9]!=='0')found.push(f[9]);
 + }
 + return found;
@@ -71,10 +73,10 @@
 +async function sameNetNamespace(a,b){
 + try{return (await fsp.readlink('/proc/'+a+'/ns/net'))===(await fsp.readlink('/proc/'+b+'/ns/net'));}catch{return true;}
 +}
-+async function linuxOwnsConnection(pid,clientPort){
++async function linuxOwnsConnection(pid,clientPort,serverPort){
 + if(typeof process.getuid!=='function')return false;
 + const me=process.getuid();
-+ const inodes=new Set([...await connectionInodes('/proc/net/tcp',clientPort),...await connectionInodes('/proc/net/tcp6',clientPort)]);
++ const inodes=new Set([...await connectionInodes('/proc/net/tcp',clientPort,serverPort),...await connectionInodes('/proc/net/tcp6',clientPort,serverPort)]);
 + if(!inodes.size)return false;
 + const gameUid=await procUid(pid);
 + if(!gameUid||gameUid[0]!==me||gameUid[1]!==me)return false;
@@ -98,15 +100,18 @@
 + }
 + return false;
 +}
-+async function gameOwnsConnection(pid,clientPort){
-+ if(!Number.isInteger(pid)||pid<=0||!Number.isInteger(clientPort)||clientPort<1||clientPort>65535)return false;
-+ if(process.platform==='win32')return windowsOwnsConnection(pid,clientPort);
-+ if(process.platform==='linux')return linuxOwnsConnection(pid,clientPort);
++async function gameOwnsConnection(pid,clientPort,serverPort){
++ if(!Number.isInteger(pid)||pid<=0||!validPort(serverPort)||!Number.isInteger(clientPort)||clientPort<1||clientPort>65535)return false;
++ if(process.platform==='win32')return windowsOwnsConnection(pid,clientPort,serverPort);
++ if(process.platform==='linux')return linuxOwnsConnection(pid,clientPort,serverPort);
 + return false;
 +}
- async function gameAuthorization(game,socket,verify=gameOwnsConnection,manual=null){
-- if(!game.allowed||!game.path||socket.remoteAddress!=='127.0.0.1'||socket.remotePort!==2942)return null;
-+ if(!game.allowed||!game.path||!['127.0.0.1','::ffff:127.0.0.1'].includes(socket.remoteAddress)||socket.remotePort!==2942)return null;
-  if(!(await buildVersion({path:game.path}))?.startsWith('5.'))return null;
-  if(!await verify(game.pid,socket.localPort))throw Error('Game endpoint not verified');
-  const value=manual??await savedSetting(game.path);
+ // undefined means this connection must never use a passphrase, including a
+ // fallback. An empty list means a verified 5.x connection with no saved value.
+ async function verifiedSettings(game,socket,verify){
+  const port=game.telemetryPort??DEFAULT_PORT;
+- if(!game.allowed||!game.path||!validPort(port)||socket.remoteAddress!=='127.0.0.1'||socket.remotePort!==port)return;
++ if(!game.allowed||!game.path||!validPort(port)||!['127.0.0.1','::ffff:127.0.0.1'].includes(socket.remoteAddress)||socket.remotePort!==port)return;
+  const usesPassphrase=(await buildVersion({path:game.path}))?.startsWith('5.');
+  if(!usesPassphrase&&port===DEFAULT_PORT)return;
+  if(!await verify(game.pid,socket.localPort,port))throw Error('Game endpoint not verified');
