@@ -1,0 +1,53 @@
+--- src/main.cjs
++++ src/main.cjs
+@@ -20,6 +20,7 @@
+ const {CompanionAuth}=require('./discord-login.cjs');
+ const {BackgroundWindow}=require('./background-window.cjs');
+ const {installUpdate,confirmStartup}=require('./companion-update.cjs');
++const linuxUpdate=process.platform==='linux'?require('./linux-update.cjs'):null;
+ const updateResult=process.env.CROWSNEST_UPDATE_RESULT;
+ delete process.env.CROWSNEST_UPDATE_RESULT;
+ const dataRoot = process.env.CROWSNEST_DATA_DIR || path.join(app.isPackaged ? path.dirname(process.execPath) : path.join(__dirname, '..'), 'data');
+@@ -153,23 +154,28 @@
+   trayMenu=Menu.buildFromTemplate([{label:'Open '+manifest.productName,click:reopen},{id:'disconnect',label:'Disconnect',enabled:false,click:()=>{if(!busy)stopAll();}},{type:'separator'},{label:'Exit '+manifest.productName,click:()=>app.quit()}]);tray.setContextMenu(trayMenu);
+   handle('suspend-ready',(id,draft)=>backgroundWindow.accept(id,draft));
+   handle('update-notice',async()=>requiredUpdate||await startupCheck);
+-  handle('manual-update',()=>shell.openExternal(downloadOrigin+'/download/'+(canCreate(manifest)?'oplead':'crew')+'.zip'));
++  handle('manual-update',()=>shell.openExternal(linuxUpdate?linuxUpdate.LINUX_RELEASES_PAGE:downloadOrigin+'/download/'+(canCreate(manifest)?'oplead':'crew')+'.zip'));
+   handle('download-update',async()=>{
+     const notice=requiredUpdate||await startupCheck;
+-    if(!notice||!app.isPackaged||process.platform!=='win32')throw Error('Automatic updates require the packaged Windows app and an available update.');
++    if(!notice)throw Error('No update is currently required.');
++    if(!linuxUpdate&&(!app.isPackaged||process.platform!=='win32'))throw Error('Automatic updates require the packaged Windows app and an available update.');
+     requireIdle();
+     if(setupBusy||discordAuth?.cancel)throw Error('Finish setup or sign-in before updating.');
+     busy=true;
+     try{
+-      await installUpdate({manifest,minimum:notice.minimumVersion,executable:process.execPath,
+-        progress:text=>{if(win&&!win.isDestroyed())win.webContents.send('update-progress',text);},
+-        canRestart:()=>!!win&&!win.isDestroyed()&&!recording?.active&&!setupBusy&&!discordAuth?.cancel});
++      const progress=text=>{if(win&&!win.isDestroyed())win.webContents.send('update-progress',text);};
++      const canRestart=()=>!!win&&!win.isDestroyed()&&!recording?.active&&!setupBusy&&!discordAuth?.cancel;
++      if(linuxUpdate){
++        await linuxUpdate.installLinuxUpdate({manifest,minimum:notice.minimumVersion,progress,canRestart});
++      }else{
++        await installUpdate({manifest,minimum:notice.minimumVersion,executable:process.execPath,progress,canRestart});
++      }
+       setImmediate(()=>app.quit());
+       return true;
+     }catch(error){
+       busy=false;
+       if(error.code==='ENOSPC')throw Error('Free some space on the Companion drive and retry.');
+-      if(['EACCES','EPERM','EROFS'].includes(error.code))throw Error('Windows blocked the update. Use a writable folder or download the ZIP.');
++      if(['EACCES','EPERM','EROFS'].includes(error.code))throw Error(linuxUpdate?'Permission denied updating the folder. Use a writable folder or Manual download.':'Windows blocked the update. Use a writable folder or download the ZIP.');
+       throw error;
+     }
+   });
+@@ -352,6 +358,7 @@
+   if(updateResult==='restored')recoveryNotice='The update failed. Your previous version was restored. Close other copies and try again.';
+   await showWindow();
+   if(app.isPackaged)confirmStartup(process.execPath,updateResult);
++  else if(linuxUpdate)linuxUpdate.confirmLinuxStartup(updateResult);
+ });
+ app.on('window-all-closed', () => {if(!windowSleeping)app.quit();});
+ app.on('before-quit', () => {backgroundWindow.dispose();tray?.destroy();discordAuth?.cancel?.();stopAll();localRelay?.close();});

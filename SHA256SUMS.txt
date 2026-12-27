@@ -1,2 +1,2 @@
-0e4c12fcea1e0f283a9b8b818c321a997f5fbbde9dffeee93e6b2265bb6d3e4d  CrowsNest-Crew-0.6.3-linux-x64.tar.gz
-6d6508e3dcec23ee2366b41f1b3e5aeda90cc3092957f3e61369c0d44f275fbd  CrowsNest-OpLead-0.6.3-linux-x64.tar.gz
+a804efe6e1531546d5c12cbb5c23fc47378c5811d3b86ad99908fafc2e747134  CrowsNest-Crew-0.6.7-linux-x64.tar.gz
+ce67de6d4d3a65d5b5d0f6e40a9af4294455131ca4e9c48ac376c482f0459efc  CrowsNest-OpLead-0.6.7-linux-x64.tar.gz

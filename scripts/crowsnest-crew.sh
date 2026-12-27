@@ -7,6 +7,7 @@
 #   --install-shortcut       create a desktop menu entry and exit
 SCRIPT_DIR="$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")" && pwd)"
 APP_ID="crowsnest-crew"
+export CROWSNEST_LAUNCHER="$SCRIPT_DIR/crowsnest-crew.sh"
 export CROWSNEST_DATA_DIR="${CROWSNEST_DATA_DIR:-${XDG_DATA_HOME:-$HOME/.local/share}/crowsnest-crew}"
 mkdir -p "$CROWSNEST_DATA_DIR"
 

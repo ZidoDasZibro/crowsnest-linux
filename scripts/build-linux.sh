@@ -21,7 +21,9 @@ patch -d "$W/src" -p0 < "$REPO/patches/detection.cjs.patch"
 patch -d "$W/src" -p0 < "$REPO/patches/telemetry-setup.cjs.patch"
 patch -d "$W/src" -p0 < "$REPO/patches/telemetry-auth.cjs.patch"
 patch -d "$W/src" -p0 < "$REPO/patches/telemetry-port.cjs.patch"
+patch -d "$W/src" -p0 < "$REPO/patches/main.cjs.patch"
 cp "$REPO/patches/linux-shim.cjs" "$W/src/src/linux-shim.cjs"
+cp "$REPO/patches/linux-update.cjs" "$W/src/src/linux-update.cjs"
 rm -rf "$W/src/src/native"; mkdir "$W/src/src/native"   # Windows .exe helpers are not used on Linux
 for f in "$W"/src/src/*.cjs; do node --check "$f"; done
 mv "$W/src" "$D/src"

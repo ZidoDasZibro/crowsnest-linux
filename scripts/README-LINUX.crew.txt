@@ -46,4 +46,6 @@ TROUBLESHOOTING
     openSUSE: sudo zypper install mozilla-nss gtk3 libasound2 libgbm1 libXss1 libXtst6
 - Wayland / blurry or missing window: Electron picks X11 (XWayland) or Wayland itself. To force one, run
   ./crowsnest-crew.sh --ozone-platform=x11   or  --ozone-platform=wayland
-- Windows-only features (self-updating, tray behaviour) are not available; download a new Linux build from the project page to update.
+- Updating: when a newer CrowsNest release is required, click "Update and restart" in the app to
+  auto-update from https://github.com/ZidoDasZibro/crowsnest-linux/releases/latest (verified against
+  SHA256SUMS.txt; your data folder is kept). Or download the newest tarball manually.
