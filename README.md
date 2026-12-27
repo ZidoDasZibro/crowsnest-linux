@@ -6,16 +6,16 @@ Unofficial Linux packaging of the **CrowsNest Companion** (Star Citizen telemetr
 
 | Edition | For | Download |
 |---|---|---|
-| **Crew** | Org members who join operations | [`CrowsNest-Crew-0.6.0-linux-x64.tar.gz`](https://github.com/ZidoDasZibro/crowsnest-linux/releases/download/v0.6.0/CrowsNest-Crew-0.6.0-linux-x64.tar.gz) |
-| **OpLead** | Approved Discord OpLeads who create and manage operations | [`CrowsNest-OpLead-0.6.0-linux-x64.tar.gz`](https://github.com/ZidoDasZibro/crowsnest-linux/releases/download/v0.6.0/CrowsNest-OpLead-0.6.0-linux-x64.tar.gz) |
+| **Crew** | Org members who join operations | [`CrowsNest-Crew-0.6.3-linux-x64.tar.gz`](https://github.com/ZidoDasZibro/crowsnest-linux/releases/download/v0.6.3/CrowsNest-Crew-0.6.3-linux-x64.tar.gz) |
+| **OpLead** | Approved Discord OpLeads who create and manage operations | [`CrowsNest-OpLead-0.6.3-linux-x64.tar.gz`](https://github.com/ZidoDasZibro/crowsnest-linux/releases/download/v0.6.3/CrowsNest-OpLead-0.6.3-linux-x64.tar.gz) |
 
 Latest release: <https://github.com/ZidoDasZibro/crowsnest-linux/releases/latest>
 
-SHA-256 (v0.6.0, also in `SHA256SUMS.txt`):
+SHA-256 (v0.6.3, also in `SHA256SUMS.txt`):
 
 ```
-99006308953396dbe6e5f74d800044612145ad554d7817530aaf9ab7a3f8167f  CrowsNest-Crew-0.6.0-linux-x64.tar.gz
-fb00fa86be04124d5417c067f13930af77e0b6021027f0c76d4abce9d89244e2  CrowsNest-OpLead-0.6.0-linux-x64.tar.gz
+0e4c12fcea1e0f283a9b8b818c321a997f5fbbde9dffeee93e6b2265bb6d3e4d  CrowsNest-Crew-0.6.3-linux-x64.tar.gz
+6d6508e3dcec23ee2366b41f1b3e5aeda90cc3092957f3e61369c0d44f275fbd  CrowsNest-OpLead-0.6.3-linux-x64.tar.gz
 ```
 
 ## Install and run
@@ -24,8 +24,8 @@ fb00fa86be04124d5417c067f13930af77e0b6021027f0c76d4abce9d89244e2  CrowsNest-OpLe
 # download the tarball and SHA256SUMS.txt from the release page, then:
 sha256sum -c --ignore-missing SHA256SUMS.txt
 
-tar -xzf CrowsNest-Crew-0.6.0-linux-x64.tar.gz        # or the OpLead tarball
-cd CrowsNest-Crew-0.6.0-linux-x64
+tar -xzf CrowsNest-Crew-0.6.3-linux-x64.tar.gz        # or the OpLead tarball
+cd CrowsNest-Crew-0.6.3-linux-x64
 ./crowsnest-crew.sh                                     # OpLead: ./crowsnest-oplead.sh
 ```
 

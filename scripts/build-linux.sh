@@ -9,7 +9,8 @@ ELECTRON_VERSION="${ELECTRON_VERSION:-45.5.0}"
 REPO="$(cd "$(dirname "$(readlink -f "$0")")/.." && pwd)"
 case "$ED" in crew) NAME=Crew;; oplead) NAME=OpLead;; *) echo "edition must be crew or oplead" >&2; exit 1;; esac
 W="$(mktemp -d)"; trap 'rm -rf "$W"' EXIT
-unzip -q "$ZIP" -d "$W/zip"
+# unzip exits 1 on warnings (e.g. Windows backslash separators in 0.6.3+) after successful extraction.
+unzip -q "$ZIP" -d "$W/zip" || { rc=$?; [ "$rc" -eq 1 ] || exit "$rc"; }
 ASAR="$(find "$W/zip" -name app.asar -path '*resources*' | head -1)"
 npx --yes @electron/asar extract "$ASAR" "$W/src"
 VER="$(node -p "require('$W/src/package.json').version")"
